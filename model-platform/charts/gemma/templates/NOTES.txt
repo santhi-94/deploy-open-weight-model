@@ -1,0 +1,20 @@
+{{- $port := .Values.service.port | default 8000 }}
+{{ .Chart.Name }} model `{{ .Values.model.name }}` is deployed as release `{{ .Release.Name }}` in namespace `{{ .Release.Namespace }}`.
+
+The chart exposes a ClusterIP Service and does not create an Ingress or HTTPRoute.
+
+To access the OpenAI-compatible API from your workstation, run:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ .Release.Name }} {{ $port }}:{{ $port }}
+
+Then, in another terminal:
+  curl http://127.0.0.1:{{ $port }}/v1/models
+
+KEDA autoscaling is disabled by default. To enable it, configure `keda.prometheus.server` and a numeric `keda.prometheus.threshold`, then set `keda.enabled=true`.
+
+ServiceMonitor creation is disabled by default. Install the Prometheus Operator CRD before setting `serviceMonitor.enabled=true`.
+
+{{- if .Values.storage.download.enabled }}
+An init container copies `gs://{{ .Values.storage.bucket }}/{{ .Values.storage.modelPath }}` to `{{ .Values.model.path }}` before vLLM starts. Grant the chart's Kubernetes service account `roles/storage.objectViewer` access through Workload Identity. Each replica downloads its own copy; ensure the node has enough ephemeral storage.
+{{- else }}
+Model download is disabled. Ensure `model.path` is available through the image or another mounted volume.
+{{- end }}

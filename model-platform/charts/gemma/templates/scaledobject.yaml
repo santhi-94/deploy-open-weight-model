@@ -1,0 +1,3 @@
+{{- if .Values.keda.enabled }}
+{{ include "vllm.keda" . }}
+{{- end }}

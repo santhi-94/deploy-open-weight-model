@@ -1,0 +1,3 @@
+{{- if .Values.pdb.enabled }}
+{{ include "vllm.pdb" . }}
+{{- end }}

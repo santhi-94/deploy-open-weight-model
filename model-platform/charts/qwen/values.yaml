@@ -1,0 +1,70 @@
+replicaCount: 1
+
+service:
+  port: 8000
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  name: "svc-aipl-qwen"
+
+image:
+  repository: vllm/vllm-openai
+  tag: latest
+
+gpu:
+  count: 1
+
+model:
+  name: qwen2.5-1.5b
+  path: /models
+
+storage:
+  bucket: aipl-storage
+  modelPath: qwen/qwen2.5-1.5b/v1
+  initImage: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+  download:
+    enabled: true
+
+nodeSelector:
+  cloud.google.com/gke-nodepool: aipl-genai-gke-gpu-nodepool-dev
+
+
+tolerations:
+  - key: "nvidia.com/gpu"
+    operator: "Exists"
+    effect: "NoSchedule"
+
+
+resources:
+  requests:
+    cpu: "2"
+    memory: "6Gi"
+
+  limits:
+    cpu: "4"
+    memory: "8Gi"
+
+vllm:
+  gpuMemoryUtilization: 0.85
+  maxNumSeqs: 128
+  maxNumBatchedTokens: 8192
+
+keda:
+  enabled: false
+  minReplicas: 1
+  maxReplicas: 5
+  prometheus:
+    server: ""
+    threshold: ""
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+serviceMonitor:
+  enabled: false
+
+networkPolicy:
+  enabled: true
