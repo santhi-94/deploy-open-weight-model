@@ -82,34 +82,15 @@ httpRoute:
   # HTTPRoute annotations.
   annotations: {}
   # Which Gateways this Route is attached to.
-  parentRefs:
-  - name: gateway
-    sectionName: http
-    # namespace: default
+  parentRefs: []
   # Hostnames matching HTTP header.
-  hostnames:
-  - chart-example.local
+  hostnames: []
   # List of rules and filters applied.
-  rules:
-  - matches:
-    - path:
-        type: PathPrefix
-        value: /headers
-  #   filters:
-  #   - type: RequestHeaderModifier
-  #     requestHeaderModifier:
-  #       set:
-  #       - name: My-Overwrite-Header
-  #         value: this-is-the-only-value
-  #       remove:
-  #       - User-Agent
-  # - matches:
-  #   - path:
-  #       type: PathPrefix
-  #       value: /echo
-  #     headers:
-  #     - name: version
-  #       value: v2
+  rules: []
+
+healthCheckPolicy:
+  enabled: false
+  requestPath: /health
 
 resources: {}
   # We usually recommend not to specify default resources and to leave this as a conscious

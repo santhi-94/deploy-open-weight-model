@@ -6,8 +6,9 @@ service:
 serviceAccount:
   create: true
   automount: true
-  annotations: {}
-  name: "svc-aipl-qwen"
+  annotations:
+    iam.gke.io/gcp-service-account: svc-aipl-multimodels@project-96303f5b-5b19-4d87-953.iam.gserviceaccount.com
+  name: "svc-aipl-multimodels"
 
 image:
   repository: vllm/vllm-openai
@@ -22,7 +23,7 @@ model:
 
 storage:
   bucket: aipl-storage
-  modelPath: qwen/qwen2.5-1.5b/v1
+  modelPath: qwen/qwen2.5-1.5b-instruct/v1/qwen2.5-1.5b
   initImage: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
   download:
     enabled: true

@@ -14,8 +14,9 @@ service:
 serviceAccount:
   create: true
   automount: true
-  annotations: {}
-  name: "svc-aipl-gemma"
+  annotations:
+    iam.gke.io/gcp-service-account: svc-aipl-multimodels@project-96303f5b-5b19-4d87-953.iam.gserviceaccount.com
+  name: "svc-aipl-multimodels"
 
 nodeSelector:
   cloud.google.com/gke-nodepool: aipl-genai-gke-gpu-nodepool-dev
