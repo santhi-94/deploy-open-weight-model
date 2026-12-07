@@ -1,0 +1,2 @@
+# Per-environment Helm overrides may contain project identifiers and secrets.
+model-platform/charts/*/values.local.yaml

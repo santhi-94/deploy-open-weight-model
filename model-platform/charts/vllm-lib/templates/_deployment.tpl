@@ -2,6 +2,7 @@
 {{- $mountPath := required "model.path is required" .Values.model.path }}
 {{- $libraryValues := index .Values "vllm-lib" }}
 {{- $spreadReplicas := or (gt (int .Values.replicaCount) 1) .Values.keda.enabled }}
+{{- $podLabels := merge (dict "app" .Release.Name) (.Values.podLabels | default dict) }}
 {{- $gpuCount := int (required "gpu.count is required" .Values.gpu.count) }}
 {{- $tensorParallelSize := int (required "vllm.tensorParallelSize is required" .Values.vllm.tensorParallelSize) }}
 {{- if ne $gpuCount $tensorParallelSize }}
@@ -21,6 +22,16 @@
 {{- if $imageDigest }}
 {{- $mainImage = printf "%s@%s" $imageRepository $imageDigest }}
 {{- end }}
+{{- if lt (int $libraryValues.terminationGracePeriodSeconds) (int $libraryValues.shutdownTimeout) }}
+{{- fail "vllm-lib.terminationGracePeriodSeconds must be greater than or equal to vllm-lib.shutdownTimeout" }}
+{{- end }}
+{{- if .Values.storage.download.enabled }}
+{{- range .Values.volumes }}
+{{- if eq .name "model-cache" }}
+{{- fail "volumes must not use the reserved name model-cache while storage.download.enabled=true" }}
+{{- end }}
+{{- end }}
+{{- end }}
 
 apiVersion: apps/v1
 kind: Deployment
@@ -38,12 +49,24 @@ spec:
   template:
     metadata:
       labels:
-        app: {{ .Release.Name }}
+{{ toYaml $podLabels | indent 8 }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+{{ toYaml . | indent 8 }}
+      {{- end }}
 
     spec:
 
       terminationGracePeriodSeconds: {{ $libraryValues.terminationGracePeriodSeconds }}
       serviceAccountName: {{ include "vllm-lib.serviceAccountName" . }}
+      {{- with .Values.podSecurityContext }}
+      securityContext:
+{{ toYaml . | indent 8 }}
+      {{- end }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+{{ toYaml . | indent 8 }}
+      {{- end }}
 
       {{- with .Values.nodeSelector }}
       nodeSelector:
@@ -152,6 +175,10 @@ spec:
             - {{ printf "gs://%s/%s" $bucket $sourcePrefix | quote }}
             - {{ $mountPath | quote }}
             - {{ $checksumFile | quote }}
+          {{- with .Values.securityContext }}
+          securityContext:
+{{ toYaml . | indent 12 }}
+          {{- end }}
           volumeMounts:
             - name: model-cache
               mountPath: {{ $mountPath | quote }}
@@ -169,6 +196,7 @@ spec:
       - name: vllm
 
         image: {{ $mainImage | quote }}
+        imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
 
         args:
           - "--model={{ .Values.model.path }}"
@@ -179,6 +207,11 @@ spec:
           - "--max-num-batched-tokens={{ .Values.vllm.maxNumBatchedTokens }}"
           - "--enable-prefix-caching"
           - "--shutdown-timeout={{ $libraryValues.shutdownTimeout }}"
+
+        {{- with .Values.securityContext }}
+        securityContext:
+{{ toYaml . | indent 10 }}
+        {{- end }}
 
         resources:
 
@@ -206,17 +239,27 @@ spec:
         readinessProbe:
 {{ toYaml $libraryValues.readinessProbe | indent 10 }}
 
-        {{- if .Values.storage.download.enabled }}
+        {{- if or .Values.storage.download.enabled .Values.volumeMounts }}
         volumeMounts:
+          {{- if .Values.storage.download.enabled }}
           - name: model-cache
             mountPath: {{ $mountPath | quote }}
+          {{- end }}
+          {{- with .Values.volumeMounts }}
+{{ toYaml . | indent 10 }}
+          {{- end }}
         {{- end }}
 
-      {{- if .Values.storage.download.enabled }}
+      {{- if or .Values.storage.download.enabled .Values.volumes }}
       volumes:
+        {{- if .Values.storage.download.enabled }}
         - name: model-cache
           emptyDir:
             sizeLimit: {{ $emptyDirSizeLimit | quote }}
+        {{- end }}
+        {{- with .Values.volumes }}
+{{ toYaml . | indent 8 }}
+        {{- end }}
       {{- end }}
 
 {{- end }}

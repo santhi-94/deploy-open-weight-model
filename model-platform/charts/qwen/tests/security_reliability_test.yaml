@@ -1,0 +1,106 @@
+suite: Qwen security and reliability
+templates:
+  - templates/deployment.yaml
+  - templates/networkpolicy.yaml
+tests:
+  - it: keeps direct HTTPRoute and single-replica PDB disabled
+    template: templates/httproute.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: does not create a PDB for a single replica by default
+    template: templates/pdb.yaml
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: applies the configured pod and container security settings
+    template: templates/deployment.yaml
+    set:
+      resources:
+        requests:
+          ephemeral-storage: 4Gi
+        limits:
+          ephemeral-storage: 5Gi
+      storage:
+        emptyDir:
+          sizeLimit: 4Gi
+      image:
+        pullPolicy: Always
+      podAnnotations:
+        platform.example/owner: inference
+      podLabels:
+        platform.example/tier: model
+      imagePullSecrets:
+        - name: private-registry
+      volumes:
+        - name: test-data
+          configMap:
+            name: test-data
+      volumeMounts:
+        - name: test-data
+          mountPath: /test-data
+    asserts:
+      - equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop[0]
+          value: ALL
+      - equal:
+          path: spec.template.spec.containers[0].imagePullPolicy
+          value: Always
+      - equal:
+          path: spec.template.spec.imagePullSecrets[0].name
+          value: private-registry
+      - equal:
+          path: spec.template.metadata.annotations.platform\.example/owner
+          value: inference
+      - equal:
+          path: spec.template.metadata.labels.platform\.example/tier
+          value: model
+      - equal:
+          path: spec.template.spec.volumes[1].configMap.name
+          value: test-data
+      - equal:
+          path: spec.template.spec.containers[0].volumeMounts[1].mountPath
+          value: /test-data
+  - it: restricts model HTTPS egress to Google APIs
+    template: templates/networkpolicy.yaml
+    asserts:
+      - equal:
+          path: spec.egress[2].to[0].ipBlock.cidr
+          value: 199.36.153.4/30
+      - equal:
+          path: spec.egress[2].to[1].ipBlock.cidr
+          value: 34.126.0.0/18
+  - it: uses model-specific vLLM waiting-request metrics
+    template: templates/saledobject.yaml
+    set:
+      keda:
+        enabled: true
+        prometheus:
+          server: http://prometheus:9090
+          threshold: "1"
+    asserts:
+      - equal:
+          path: spec.triggers[0].metadata.query
+          value: 'avg(vllm:num_requests_waiting{model_name="qwen2.5-1.5b"})'
+  - it: spreads multi-replica workloads across hostnames
+    template: templates/deployment.yaml
+    set:
+      replicaCount: 2
+      resources:
+        requests:
+          ephemeral-storage: 4Gi
+        limits:
+          ephemeral-storage: 5Gi
+      storage:
+        emptyDir:
+          sizeLimit: 4Gi
+    asserts:
+      - equal:
+          path: spec.template.spec.topologySpreadConstraints[0].whenUnsatisfiable
+          value: DoNotSchedule

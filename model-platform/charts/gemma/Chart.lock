@@ -1,6 +1,6 @@
 dependencies:
 - name: vllm-lib
   repository: file://../vllm-lib
-  version: 1.0.7
-digest: sha256:6c807c14c869c0dfb25762ea2b80d9db54813532c1b91d2a52897f5cf40044b5
-generated: "2026-12-07T06:47:38.5233945+05:30"
+  version: 1.0.8
+digest: sha256:559d29e8d64a6e4aaa87c82c3668df0b78af8a5316a6ef0f201d63db1c095a2e
+generated: "2026-12-07T07:50:10.8927784+05:30"

@@ -27,6 +27,6 @@ spec:
       threshold: {{ required "keda.prometheus.threshold is required when KEDA is enabled" .Values.keda.prometheus.threshold | quote }}
 
       query: |
-        avg(vllm_num_requests_waiting)
+        avg(vllm:num_requests_waiting{model_name={{ .Values.model.name | quote }}})
 
 {{- end }}

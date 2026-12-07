@@ -18,18 +18,50 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Configure Git for SHA-256 repositories
-        run: git config --global init.defaultObjectFormat sha256
+      - name: Fetch source using the repository object format
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE"
+          git init --object-format=sha256 "$GITHUB_WORKSPACE"
+          git -C "$GITHUB_WORKSPACE" remote add origin "https://github.com/${REPOSITORY}.git"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
 
-      - name: Check out repository
-        uses: actions/checkout@v4
-        with:
-          ref:  ${{ github.head_ref || github.ref }}
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            pr_ref="refs/pull/${PR_NUMBER}/merge"
+            if ! git -c protocol.version=2 -c http.extraheader="$auth_header" \
+              -C "$GITHUB_WORKSPACE" fetch --no-tags --depth=1 origin "$pr_ref"; then
+              pr_ref="refs/pull/${PR_NUMBER}/head"
+              git -c protocol.version=2 -c http.extraheader="$auth_header" \
+                -C "$GITHUB_WORKSPACE" fetch --no-tags --depth=1 origin "$pr_ref"
+            fi
+          else
+            git -c protocol.version=2 -c http.extraheader="$auth_header" \
+              -C "$GITHUB_WORKSPACE" fetch --no-tags --depth=1 origin "$COMMIT_SHA"
+          fi
+
+          git -C "$GITHUB_WORKSPACE" checkout --detach FETCH_HEAD
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse --show-object-format)" = "sha256"
 
       - name: Install Helm
         uses: azure/setup-helm@v4
         with:
           version: v3.16.4
+
+      - name: Install Helm unittest plugin
+        run: helm plugin install https://github.com/helm-unittest/helm-unittest --version 1.3.0 --verify=false
+
+      - name: Install kubeconform
+        run: |
+          curl --fail --location --silent --show-error \
+            https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz \
+            --output "$RUNNER_TEMP/kubeconform.tar.gz"
+          tar -xzf "$RUNNER_TEMP/kubeconform.tar.gz" -C "$RUNNER_TEMP" kubeconform
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
 
       - name: Build chart dependencies
         run: |
@@ -41,6 +73,11 @@ jobs:
           helm lint model-platform/charts/qwen
           helm lint model-platform/charts/gemma
 
+      - name: Run Helm unit tests
+        run: |
+          helm unittest model-platform/charts/qwen
+          helm unittest model-platform/charts/gemma
+
       - name: Render charts
         run: |
           # Rendering-only sizing satisfies required values; it is not production sizing.
@@ -49,11 +86,17 @@ jobs:
             -f model-platform/charts/qwen/values.yaml \
             --set-string resources.requests.ephemeral-storage=4Gi \
             --set-string resources.limits.ephemeral-storage=5Gi \
-            --set-string storage.emptyDir.sizeLimit=4Gi
+            --set-string storage.emptyDir.sizeLimit=4Gi \
+            > "$RUNNER_TEMP/qwen.yaml"
 
           helm template gemma model-platform/charts/gemma \
             --namespace model-platform \
             -f model-platform/charts/gemma/values.yaml \
             --set-string resources.requests.ephemeral-storage=4Gi \
             --set-string resources.limits.ephemeral-storage=5Gi \
-            --set-string storage.emptyDir.sizeLimit=4Gi
+            --set-string storage.emptyDir.sizeLimit=4Gi \
+            > "$RUNNER_TEMP/gemma.yaml"
+
+          kubeconform -strict -ignore-missing-schemas \
+            "$RUNNER_TEMP/qwen.yaml" "$RUNNER_TEMP/gemma.yaml" \
+            model-platform/common/gateway.yaml

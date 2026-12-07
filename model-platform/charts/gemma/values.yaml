@@ -19,6 +19,16 @@ serviceAccount:
     iam.gke.io/gcp-service-account: svc-aipl-multimodels@replace_me.iam.gserviceaccount.com
   name: "svc-aipl-multimodels"
 
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
 nodeSelector:
   cloud.google.com/gke-nodepool: aipl-genai-gke-gpu-nodepool-dev
 
@@ -73,7 +83,7 @@ keda:
     threshold: ""
 
 pdb:
-  enabled: true
+  enabled: false
   minAvailable: 1
 
 serviceMonitor:
@@ -105,12 +115,14 @@ networkPolicy:
       port: 988
     https:
       cidrs:
-        - 0.0.0.0/0
+        # Configure restricted.googleapis.com DNS and Private Google Access in the VPC.
+        - 199.36.153.4/30
+        - 34.126.0.0/18
       port: 443
 
 vllm-lib:
   httpRoute:
-    enabled: true
+    enabled: false
     annotations: {}
     parentRefs:
       - name: aipl-gatewayapi
