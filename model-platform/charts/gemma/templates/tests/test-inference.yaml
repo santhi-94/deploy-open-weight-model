@@ -1,0 +1,32 @@
+{{- $testNamespace := .Release.Namespace -}}
+{{- $testLabels := dict -}}
+{{- if .Values.networkPolicy.enabled -}}
+{{- $namespaceLabels := .Values.networkPolicy.ingress.namespaceSelector.matchLabels | default dict -}}
+{{- $testNamespace = index $namespaceLabels "kubernetes.io/metadata.name" | default .Release.Namespace -}}
+{{- $testLabels = .Values.networkPolicy.ingress.podSelector.matchLabels | default dict -}}
+{{- end -}}
+{{- $testLabels = merge (deepCopy $testLabels) (dict "app.kubernetes.io/component" "helm-test") -}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: "{{ .Release.Name }}-test-inference"
+  namespace: {{ $testNamespace | quote }}
+  labels:
+{{ toYaml $testLabels | indent 4 }}
+  annotations:
+    "helm.sh/hook": test
+spec:
+  containers:
+    - name: inference-smoke-test
+      image: curlimages/curl:8.12.1
+      command: ["/bin/sh", "-ec"]
+      args:
+        - |
+          base_url="http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}"
+          models="$(curl -fsS "$base_url/v1/models")"
+          printf '%s' "$models" | grep -F '"{{ .Values.model.name }}"' >/dev/null
+          response="$(curl -fsS "$base_url/v1/chat/completions" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"{{ .Values.model.name }}","messages":[{"role":"user","content":"Reply with OK"}],"max_tokens":8}')"
+          printf '%s' "$response" | grep -F '"choices"' >/dev/null
+  restartPolicy: Never

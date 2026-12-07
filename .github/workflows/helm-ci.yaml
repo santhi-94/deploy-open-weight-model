@@ -1,0 +1,54 @@
+name: Helm chart validation
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/helm-ci.yaml"
+      - "model-platform/charts/**"
+  push:
+    paths:
+      - ".github/workflows/helm-ci.yaml"
+      - "model-platform/charts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+
+      - name: Build chart dependencies
+        run: |
+          helm dependency build model-platform/charts/qwen
+          helm dependency build model-platform/charts/gemma
+
+      - name: Lint charts
+        run: |
+          helm lint model-platform/charts/qwen
+          helm lint model-platform/charts/gemma
+
+      - name: Render charts
+        run: |
+          # Rendering-only sizing satisfies required values; it is not production sizing.
+          helm template qwen model-platform/charts/qwen \
+            --namespace model-platform \
+            -f model-platform/charts/qwen/values.yaml \
+            --set-string resources.requests.ephemeral-storage=4Gi \
+            --set-string resources.limits.ephemeral-storage=5Gi \
+            --set-string storage.emptyDir.sizeLimit=4Gi
+
+          helm template gemma model-platform/charts/gemma \
+            --namespace model-platform \
+            -f model-platform/charts/gemma/values.yaml \
+            --set-string resources.requests.ephemeral-storage=4Gi \
+            --set-string resources.limits.ephemeral-storage=5Gi \
+            --set-string storage.emptyDir.sizeLimit=4Gi

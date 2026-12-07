@@ -1,7 +1,13 @@
 {{- $port := .Values.service.port | default 8000 }}
+{{- $httpRoute := index (index .Values "vllm-lib") "httpRoute" }}
 {{ .Chart.Name }} model `{{ .Values.model.name }}` is deployed as release `{{ .Release.Name }}` in namespace `{{ .Release.Namespace }}`.
 
-The chart exposes a ClusterIP Service and does not create an Ingress or HTTPRoute.
+The chart exposes a ClusterIP Service.
+{{- if $httpRoute.enabled }}
+An HTTPRoute is created. Ensure its referenced Gateway is programmed and the route is accepted before sending requests.
+{{- else }}
+No HTTPRoute is created. Use port-forwarding to access the service from your workstation:
+{{- end }}
 
 To access the OpenAI-compatible API from your workstation, run:
   kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ .Release.Name }} {{ $port }}:{{ $port }}
