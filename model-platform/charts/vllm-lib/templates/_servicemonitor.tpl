@@ -9,9 +9,10 @@ kind: ServiceMonitor
 
 metadata:
   name: {{ .Release.Name }}
-
+  {{- with .Values.serviceMonitor.labels }}
   labels:
-    release: prometheus
+{{ toYaml . | indent 4 }}
+  {{- end }}
 
 spec:
 

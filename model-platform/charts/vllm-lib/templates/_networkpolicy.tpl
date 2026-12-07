@@ -1,5 +1,6 @@
 {{- define "vllm.networkpolicy" }}
 {{- $root := . }}
+{{- $egress := .Values.networkPolicy.egress }}
 
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -19,13 +20,14 @@ spec:
 
   ingress:
 
-    {{- with .Values.networkPolicy.allowedNamespaces }}
+    {{- with .Values.networkPolicy.ingress }}
     - from:
-      {{- range . }}
       - namespaceSelector:
-          matchLabels:
-            kubernetes.io/metadata.name: {{ . | quote }}
-      {{- end }}
+          {{- toYaml .namespaceSelector | nindent 10 }}
+        {{- with .podSelector }}
+        podSelector:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: {{ $root.Values.service.port | default 8000 }}
@@ -42,21 +44,32 @@ spec:
           port: {{ $root.Values.service.port | default 8000 }}
     {{- end }}
 
-    - from:
+  egress:
+    - to:
       - namespaceSelector:
-          matchLabels:
-            kubernetes.io/metadata.name: {{ .Release.Namespace | quote }}
+          {{- toYaml $egress.dns.namespaceSelector | nindent 10 }}
         podSelector:
-          matchLabels:
-            app.kubernetes.io/component: helm-test
+          {{- toYaml $egress.dns.podSelector | nindent 10 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+      - ipBlock:
+          cidr: {{ $egress.workloadIdentity.cidr | quote }}
       ports:
         - protocol: TCP
-          port: 8000
-
-
-
-  egress:
-
-    - {}
+          port: {{ $egress.workloadIdentity.port }}
+    {{- if .Values.storage.download.enabled }}
+    - to:
+      {{- range $egress.https.cidrs }}
+      - ipBlock:
+          cidr: {{ . | quote }}
+      {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $egress.https.port }}
+    {{- end }}
 
 {{- end }}
