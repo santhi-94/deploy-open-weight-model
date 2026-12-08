@@ -1,0 +1,10 @@
+# Test-only values to satisfy the chart's required ephemeral storage settings.
+resources:
+  requests:
+    ephemeral-storage: 4Gi
+  limits:
+    ephemeral-storage: 5Gi
+
+storage:
+  emptyDir:
+    sizeLimit: 4Gi

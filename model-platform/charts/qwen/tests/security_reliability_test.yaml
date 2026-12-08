@@ -2,6 +2,9 @@ suite: Qwen security and reliability
 templates:
   - templates/deployment.yaml
   - templates/networkpolicy.yaml
+  - templates/httproute.yaml
+  - templates/pdb.yaml
+  - templates/saledobject.yaml
 tests:
   - it: keeps direct HTTPRoute and single-replica PDB disabled
     template: templates/httproute.yaml
@@ -56,11 +59,14 @@ tests:
           path: spec.template.spec.imagePullSecrets[0].name
           value: private-registry
       - equal:
-          path: spec.template.metadata.annotations.platform\.example/owner
-          value: inference
+          path: spec.template.metadata.annotations
+          value:
+            platform.example/owner: inference
       - equal:
-          path: spec.template.metadata.labels.platform\.example/tier
-          value: model
+          path: spec.template.metadata.labels
+          value:
+            app: RELEASE-NAME
+            platform.example/tier: model
       - equal:
           path: spec.template.spec.volumes[1].configMap.name
           value: test-data
